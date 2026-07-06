@@ -1,6 +1,7 @@
 package com.jvengine.editor;
 
 import com.google.gson.*;
+import com.jvengine.core.ecs.SceneMetadata;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -11,7 +12,15 @@ public final class EditorScene {
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
+    private SceneMetadata metadata;
     private final List<EntityData> entities = new ArrayList<>();
+
+    public EditorScene() {
+        this.metadata = new SceneMetadata();
+    }
+
+    public SceneMetadata metadata() { return metadata; }
+    public void setMetadata(SceneMetadata metadata) { this.metadata = metadata; }
 
     public static class EntityData {
         public String name;
@@ -26,6 +35,7 @@ public final class EditorScene {
     public int entityCount() { return entities.size(); }
     public EntityData getEntity(int index) { return entities.get(index); }
     public List<EntityData> entities() { return Collections.unmodifiableList(entities); }
+    List<EntityData> entitiesMutable() { return entities; }
 
     public int addEntity(String name) {
         EntityData entity = new EntityData(name);
@@ -88,6 +98,18 @@ public final class EditorScene {
         }
 
         JsonObject root = GSON.fromJson(json, JsonObject.class);
+
+        if (root.has("metadata")) {
+            JsonObject meta = root.getAsJsonObject("metadata");
+            String id = meta.has("id") ? meta.get("id").getAsString() : scene.metadata.id();
+            String displayName = meta.has("displayName") ? meta.get("displayName").getAsString()
+                    : file.getFileName().toString().replace(".scene.json", "");
+            scene.metadata = new SceneMetadata(id, displayName);
+        } else {
+            String name = file.getFileName().toString().replace(".scene.json", "");
+            scene.metadata = SceneMetadata.withName(name);
+        }
+
         JsonArray entitiesArr = root.getAsJsonArray("entities");
         if (entitiesArr == null) return scene;
 
@@ -112,6 +134,14 @@ public final class EditorScene {
 
     public void save(Path file) {
         JsonObject root = new JsonObject();
+
+        if (metadata != null) {
+            JsonObject meta = new JsonObject();
+            meta.addProperty("id", metadata.id());
+            meta.addProperty("displayName", metadata.displayName());
+            root.add("metadata", meta);
+        }
+
         JsonArray entitiesArr = new JsonArray();
 
         for (EntityData entity : entities) {
@@ -215,6 +245,34 @@ public final class EditorScene {
         obj.addProperty("loop", true);
         obj.addProperty("pingPong", false);
         obj.addProperty("playing", true);
+
+        JsonObject clip = new JsonObject();
+        clip.addProperty("name", "clip");
+
+        JsonArray tracks = new JsonArray();
+        JsonObject track = new JsonObject();
+        track.addProperty("property", "POSITION_Y");
+        track.addProperty("interpolation", "SMOOTH");
+        JsonArray keyframes = new JsonArray();
+        JsonObject kf0 = new JsonObject(); kf0.addProperty("time", 0f); kf0.addProperty("value", 0f);
+        JsonObject kf1 = new JsonObject(); kf1.addProperty("time", 1f); kf1.addProperty("value", 1f);
+        JsonObject kf2 = new JsonObject(); kf2.addProperty("time", 2f); kf2.addProperty("value", 0f);
+        keyframes.add(kf0); keyframes.add(kf1); keyframes.add(kf2);
+        track.add("keyframes", keyframes);
+        tracks.add(track);
+
+        clip.add("tracks", tracks);
+        clip.addProperty("duration", 2f);
+        obj.add("clip", clip);
+
+        return obj;
+    }
+
+    public static JsonObject defaultSpriteAnimation() {
+        JsonObject obj = new JsonObject();
+        obj.addProperty("frameDuration", 0.1f);
+        obj.addProperty("loop", true);
+        obj.add("frames", new JsonArray());
         return obj;
     }
 
@@ -290,5 +348,24 @@ public final class EditorScene {
         EntityData entity = entities.get(index);
         entity.components.put("Sprite", defaultSprite(material));
         return index;
+    }
+
+    public static JsonObject defaultSceneTransition() {
+        JsonObject obj = new JsonObject();
+        obj.addProperty("targetSceneId", "");
+        obj.addProperty("triggerMode", "ON_TRIGGER_ENTER");
+        return obj;
+    }
+
+    public static JsonObject defaultCamera() {
+        JsonObject cam = new JsonObject();
+        cam.addProperty("mode", "PERSPECTIVE");
+        cam.addProperty("fov", 45f);
+        cam.addProperty("orthoSize", 5f);
+        cam.addProperty("near", 0.1f);
+        cam.addProperty("far", 100f);
+        cam.addProperty("yaw", -90f);
+        cam.addProperty("pitch", 0f);
+        return cam;
     }
 }

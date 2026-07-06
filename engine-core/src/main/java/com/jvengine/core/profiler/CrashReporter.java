@@ -78,9 +78,17 @@ public final class CrashReporter {
             Path reportFile = crashDir.resolve(filename);
             Files.writeString(reportFile, sb.toString());
             LOG.error("Crash report saved to {}", reportFile.toAbsolutePath());
+            System.err.println();
+            System.err.println("=== JVEngine crashed ===");
+            System.err.println("Report saved to: " + reportFile.toAbsolutePath());
+            System.err.println("Exception: " + throwable.getClass().getName() + ": " + throwable.getMessage());
             return reportFile;
         } catch (IOException e) {
             LOG.error("Failed to write crash report: {}", e.getMessage());
+            System.err.println();
+            System.err.println("=== JVEngine crashed ===");
+            System.err.println("Failed to write crash report: " + e.getMessage());
+            System.err.println("Exception: " + throwable.getClass().getName() + ": " + throwable.getMessage());
             return null;
         }
     }

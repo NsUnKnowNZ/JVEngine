@@ -11,6 +11,9 @@ import com.jvengine.core.audio.AudioClip;
 import com.jvengine.core.audio.AudioManager;
 import com.jvengine.core.audio.AudioSystem;
 import com.jvengine.core.ecs.Scene;
+import com.jvengine.core.ecs.SceneManager;
+import com.jvengine.core.ecs.SceneMetadata;
+import com.jvengine.core.ecs.SceneTransitionSystem;
 import com.jvengine.core.ecs.SpriteAnimationSystem;
 import com.jvengine.core.ecs.TransformSystem;
 import com.jvengine.core.particles.ParticleSystem;
@@ -64,9 +67,15 @@ public final class GameRunner {
 
         LOG.info("{} v{}", title, getString(manifest, "version", "1.0.0"));
 
+        String icon = getString(manifest, "icon", "");
+
         EngineConfig config = new EngineConfig(title, width, height, false);
         Window window = new Window(config.title(), config.width(), config.height());
         window.init();
+
+        if (!icon.isEmpty() && Files.exists(Path.of(icon))) {
+            window.setIcon(icon);
+        }
 
         VulkanRenderer renderer = new VulkanRenderer(window, config);
         renderer.init();
@@ -91,6 +100,7 @@ public final class GameRunner {
         serializer.registerAdapter(new UIImageComponentAdapter());
         serializer.registerAdapter(new UITextComponentAdapter());
         serializer.registerAdapter(new UIButtonComponentAdapter());
+        serializer.registerAdapter(new SceneTransitionComponentAdapter());
 
         Path sceneFile = Path.of(mainScene);
         if (!Files.exists(sceneFile)) {
@@ -100,35 +110,23 @@ public final class GameRunner {
             System.exit(1);
         }
 
-        Scene scene = serializer.load(sceneFile);
-        scene.addSystem(new TransformSystem());
-        LOG.info("Loaded scene with {} entities", scene.entityCount());
-
         ClassLoader scriptLoader = createScriptLoader();
 
-        Physics2DSystem physics = new Physics2DSystem();
-        ParticleSystem particleSystem = new ParticleSystem();
-        renderer.setParticleSystem(particleSystem);
-
-        scene.addSystem(physics);
-        scene.addSystem(new SpriteAnimationSystem());
-        scene.addSystem(new AnimationSystem());
-        scene.addSystem(particleSystem);
-        scene.addSystem(new AudioSystem(audioManager));
-        scene.addSystem(new UISystem(window));
-
-        ScriptSystem scriptSystem = new ScriptSystem(window);
-        scriptSystem.setScriptClassLoader(scriptLoader);
-        scriptSystem.setPhysics(physics);
-        scriptSystem.setAudioManager(audioManager);
-        scene.addSystem(scriptSystem);
+        SceneManager sceneManager = new SceneManager();
+        sceneManager.scanScenesDir(Path.of("scenes"));
+        sceneManager.setLoader(serializer::load);
 
         Path pluginsDir = Path.of("plugins");
         PluginManager pluginManager = new PluginManager(pluginsDir);
         pluginManager.discoverAndLoad();
         pluginManager.allAdapters().forEach(serializer::registerAdapter);
-        pluginManager.allSystems().forEach(scene::addSystem);
         pluginManager.enableAll();
+
+        Scene scene = configureScene(serializer.load(sceneFile), window, audioManager,
+                scriptLoader, sceneManager, renderer, pluginManager, is2D);
+        SceneSerializer.LoadResult initialMeta = serializer.loadWithMetadata(sceneFile);
+        sceneManager.setActiveScene(scene, initialMeta.metadata());
+        LOG.info("Loaded scene with {} entities", scene.entityCount());
 
         Camera camera = new Camera();
         if (is2D) {
@@ -142,6 +140,15 @@ public final class GameRunner {
         Profiler profiler = Profiler.get();
 
         while (!window.shouldClose()) {
+            if (sceneManager.hasPendingLoad()) {
+                Scene newScene = sceneManager.processPendingLoad();
+                if (newScene != null) {
+                    scene = configureScene(newScene, window, audioManager,
+                            scriptLoader, sceneManager, renderer, pluginManager, is2D);
+                    lastTime = window.getTime();
+                }
+            }
+
             profiler.beginFrame();
             window.pollEvents();
 
@@ -166,6 +173,39 @@ public final class GameRunner {
         renderer.dispose();
         window.dispose();
         LOG.info("Game stopped");
+    }
+
+    private static Scene configureScene(Scene scene, Window window, AudioManager audioManager,
+                                         ClassLoader scriptLoader, SceneManager sceneManager,
+                                         VulkanRenderer renderer, PluginManager pluginManager,
+                                         boolean is2D) {
+        scene.addSystem(new TransformSystem());
+
+        Physics2DSystem physics = new Physics2DSystem();
+        ParticleSystem particleSystem = new ParticleSystem();
+        renderer.setParticleSystem(particleSystem);
+
+        scene.addSystem(physics);
+        scene.addSystem(new SpriteAnimationSystem());
+        scene.addSystem(new AnimationSystem());
+        scene.addSystem(particleSystem);
+        scene.addSystem(new AudioSystem(audioManager));
+        scene.addSystem(new UISystem(window));
+
+        SceneTransitionSystem transitionSystem = new SceneTransitionSystem(sceneManager);
+        transitionSystem.setPhysics(physics);
+        scene.addSystem(transitionSystem);
+
+        ScriptSystem scriptSystem = new ScriptSystem(window);
+        scriptSystem.setScriptClassLoader(scriptLoader);
+        scriptSystem.setPhysics(physics);
+        scriptSystem.setAudioManager(audioManager);
+        scriptSystem.setSceneManager(sceneManager);
+        scene.addSystem(scriptSystem);
+
+        pluginManager.allSystems().forEach(scene::addSystem);
+
+        return scene;
     }
 
     private static ClassLoader createScriptLoader() {

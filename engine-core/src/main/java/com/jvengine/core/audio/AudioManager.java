@@ -70,12 +70,23 @@ public final class AudioManager implements Disposable {
         AudioClip clip = clips.get(clipName);
         if (clip == null) return;
 
-        int source = createSource();
+        int source = reclaimOrCreateSource();
+        if (source == 0) return;
         alSourcei(source, AL_BUFFER, clip.buffer());
         alSourcef(source, AL_GAIN, volume * masterVolume);
         alSourcef(source, AL_PITCH, pitch);
         alSourcei(source, AL_LOOPING, AL_FALSE);
         alSourcePlay(source);
+    }
+
+    private int reclaimOrCreateSource() {
+        for (int s : sources) {
+            if (alGetSourcei(s, AL_SOURCE_STATE) == AL_STOPPED) {
+                alSourcei(s, AL_BUFFER, 0);
+                return s;
+            }
+        }
+        return createSource();
     }
 
     public void playOneShot(String clipName) {

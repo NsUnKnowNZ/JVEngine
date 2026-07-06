@@ -8,6 +8,7 @@ import com.jvengine.core.audio.AudioSourceComponent;
 import com.jvengine.core.ecs.Component;
 import com.jvengine.core.ecs.NameComponent;
 import com.jvengine.core.ecs.Scene;
+import com.jvengine.core.ecs.SceneManager;
 import com.jvengine.core.ecs.TransformComponent;
 import com.jvengine.core.particles.ParticleEmitterComponent;
 import com.jvengine.core.physics2d.BoxCollider2DComponent;
@@ -22,6 +23,7 @@ public abstract class GameScript {
     private Scene scene;
     private Window window;
     private AudioManager audioManager;
+    private SceneManager sceneManager;
     private Logger log;
     private boolean started;
 
@@ -34,6 +36,10 @@ public abstract class GameScript {
 
     final void setAudioManager(AudioManager audioManager) {
         this.audioManager = audioManager;
+    }
+
+    final void setSceneManager(SceneManager sceneManager) {
+        this.sceneManager = sceneManager;
     }
 
     public void onStart() {}
@@ -128,6 +134,33 @@ public abstract class GameScript {
     protected final Raycast2D.Hit raycast(float originX, float originY,
                                            float dirX, float dirY, float maxDistance) {
         return Raycast2D.cast(scene, originX, originY, dirX, dirY, maxDistance);
+    }
+
+    protected final void loadScene(String sceneId) {
+        if (sceneManager != null) {
+            sceneManager.requestLoadScene(sceneId);
+        } else {
+            log.warn("loadScene called but no SceneManager is set");
+        }
+    }
+
+    protected final void reloadCurrentScene() {
+        if (sceneManager != null) {
+            sceneManager.requestReloadCurrentScene();
+        } else {
+            log.warn("reloadCurrentScene called but no SceneManager is set");
+        }
+    }
+
+    protected final void loadSceneByName(String displayName) {
+        if (sceneManager != null) {
+            String id = sceneManager.findSceneIdByName(displayName);
+            if (id != null) {
+                sceneManager.requestLoadScene(id);
+            } else {
+                log.warn("Scene not found: {}", displayName);
+            }
+        }
     }
 
     protected final void log(String message) {

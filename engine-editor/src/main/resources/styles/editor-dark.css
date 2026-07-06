@@ -1,3 +1,7 @@
+/* ================================================================
+   JVEngine Editor — Dark Theme
+   ================================================================ */
+
 .root {
     -fx-base: #2d2d2d;
     -fx-background: #1e1e1e;
@@ -19,6 +23,10 @@
 .label {
     -fx-text-fill: #e0e0e0;
 }
+
+/* ================================================================
+   Menu & Toolbar
+   ================================================================ */
 
 .menu-bar {
     -fx-background-color: #2d2d2d;
@@ -57,6 +65,10 @@
     -fx-padding: 4 8 4 8;
     -fx-spacing: 6;
 }
+
+/* ================================================================
+   Buttons
+   ================================================================ */
 
 .button {
     -fx-background-color: #3c3f41;
@@ -97,6 +109,10 @@
     -fx-background-color: #7a3a3a;
 }
 
+/* ================================================================
+   Split panes
+   ================================================================ */
+
 .split-pane {
     -fx-background-color: #1e1e1e;
 }
@@ -105,6 +121,10 @@
     -fx-background-color: #1a1a1a;
     -fx-padding: 0 1.5 0 1.5;
 }
+
+/* ================================================================
+   Tree view
+   ================================================================ */
 
 .tree-view {
     -fx-background-color: #2d2d2d;
@@ -124,6 +144,10 @@
 .tree-view .tree-cell:hover:filled:!selected {
     -fx-background-color: #353535;
 }
+
+/* ================================================================
+   Text fields & areas
+   ================================================================ */
 
 .text-field {
     -fx-background-color: #1e1e1e;
@@ -148,6 +172,10 @@
 .text-area .content {
     -fx-background-color: #1e1e1e;
 }
+
+/* ================================================================
+   Tabs
+   ================================================================ */
 
 .tab-pane .tab-header-area {
     -fx-padding: 0;
@@ -179,6 +207,10 @@
     -fx-text-fill: #ccc;
 }
 
+/* ================================================================
+   Scrollbars & scroll panes
+   ================================================================ */
+
 .scroll-pane,
 .scroll-pane .viewport {
     -fx-background-color: transparent;
@@ -209,6 +241,10 @@
     -fx-padding: 0;
 }
 
+/* ================================================================
+   Titled panes
+   ================================================================ */
+
 .titled-pane > .title {
     -fx-background-color: #363636;
     -fx-text-fill: #e0e0e0;
@@ -220,6 +256,10 @@
     -fx-border-color: #1a1a1a;
     -fx-padding: 8;
 }
+
+/* ================================================================
+   Combo boxes
+   ================================================================ */
 
 .combo-box {
     -fx-background-color: #3c3f41;
@@ -242,6 +282,10 @@
     -fx-background-color: #214283;
 }
 
+/* ================================================================
+   List views
+   ================================================================ */
+
 .list-view {
     -fx-background-color: #2d2d2d;
 }
@@ -260,6 +304,10 @@
 .list-cell:hover:filled:!selected {
     -fx-background-color: #353535;
 }
+
+/* ================================================================
+   Editor Panels
+   ================================================================ */
 
 .section-header {
     -fx-font-weight: bold;
@@ -292,33 +340,334 @@
     -fx-font-size: 16;
 }
 
+
+/* ================================================================
+   DASHBOARD — New Design
+   ================================================================ */
+
 .dashboard-root {
-    -fx-background-color: #1e1e1e;
+    -fx-background-color: #141418;
 }
 
-.dashboard-title {
-    -fx-font-size: 42;
+/* -- Header bar -------------------------------------------------- */
+
+.dash-header {
+    -fx-background-color: #1a1a20;
+    -fx-border-color: transparent transparent #2a2a32 transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.dash-logo {
+    -fx-font-size: 22;
     -fx-font-weight: bold;
-    -fx-text-fill: #4a9dfc;
+    -fx-text-fill: #ffffff;
 }
 
-.dashboard-subtitle {
-    -fx-font-size: 16;
-    -fx-text-fill: #888888;
+.dash-tagline {
+    -fx-font-size: 11;
+    -fx-text-fill: #6b6b78;
 }
 
-.dashboard-button {
-    -fx-background-color: #3c3f41;
-    -fx-text-fill: #e0e0e0;
-    -fx-border-color: #555;
-    -fx-border-radius: 5;
-    -fx-background-radius: 5;
-    -fx-padding: 10 32 10 32;
+.dash-version {
+    -fx-font-size: 11;
+    -fx-text-fill: #52525e;
+    -fx-padding: 4 12 4 12;
+    -fx-background-color: #1e1e24;
+    -fx-background-radius: 12;
+    -fx-border-color: #2a2a32;
+    -fx-border-radius: 12;
+}
+
+.dash-icon-btn {
+    -fx-cursor: hand;
+    -fx-background-color: transparent;
+    -fx-background-radius: 6;
+    -fx-padding: 4;
+}
+
+.dash-icon-btn:hover {
+    -fx-background-color: #2a2a32;
+}
+
+.dash-header-icon {
+    -fx-fill: #7a7a88;
+}
+
+.dash-icon-btn:hover .dash-header-icon {
+    -fx-fill: #c0c0cc;
+}
+
+/* -- Body layout ------------------------------------------------ */
+
+.dash-body {
+    -fx-background-color: #141418;
+}
+
+.dash-left {
+    -fx-background-color: transparent;
+}
+
+.dash-right {
+    -fx-background-color: #1a1a20;
+    -fx-border-color: #2a2a32 transparent transparent transparent;
+    -fx-border-width: 0 0 0 1;
+}
+
+.dash-scroll {
+    -fx-background-color: transparent;
+}
+
+.dash-scroll .viewport {
+    -fx-background-color: transparent;
+}
+
+/* -- Section headers -------------------------------------------- */
+
+.dash-section-header {
+    -fx-font-size: 13;
+    -fx-font-weight: bold;
+    -fx-text-fill: #8a8a98;
+    -fx-padding: 0 0 2 0;
+}
+
+/* -- Cards (shared base) ---------------------------------------- */
+
+.dash-card {
+    -fx-background-color: #1e1e24;
+    -fx-background-radius: 10;
+    -fx-border-color: #2a2a32;
+    -fx-border-radius: 10;
+    -fx-border-width: 1;
+    -fx-cursor: hand;
+}
+
+.dash-card:hover {
+    -fx-border-color: #3a3a48;
+    -fx-background-color: #22222a;
+}
+
+/* -- Quick action buttons --------------------------------------- */
+
+.dash-action-primary {
+    -fx-border-color: #2e4a7a;
+}
+
+.dash-action-primary:hover {
+    -fx-background-color: #1a2a44;
+    -fx-border-color: #4a7acc;
+}
+
+.dash-action-secondary:hover {
+    -fx-border-color: #4a4a58;
+}
+
+.dash-action-icon {
+    -fx-fill: #6a8acc;
+}
+
+.dash-action-secondary .dash-action-icon {
+    -fx-fill: #7a7a88;
+}
+
+.dash-action-primary:hover .dash-action-icon {
+    -fx-fill: #8aacee;
+}
+
+.dash-action-secondary:hover .dash-action-icon {
+    -fx-fill: #a0a0b0;
+}
+
+.dash-action-title {
     -fx-font-size: 14;
-    -fx-min-width: 200;
+    -fx-font-weight: bold;
+    -fx-text-fill: #e0e0ee;
 }
 
-.dashboard-button:hover {
-    -fx-background-color: #214283;
+.dash-action-subtitle {
+    -fx-font-size: 11;
+    -fx-text-fill: #6b6b78;
+}
+
+/* -- Template cards --------------------------------------------- */
+
+.dash-template-card {
+    -fx-background-color: #1c1c22;
+}
+
+.dash-template-card:hover {
+    -fx-background-color: #22222c;
     -fx-border-color: #4a9dfc;
+}
+
+.dash-template-name {
+    -fx-font-size: 13;
+    -fx-font-weight: bold;
+    -fx-text-fill: #d0d0dd;
+}
+
+.dash-template-desc {
+    -fx-font-size: 11;
+    -fx-text-fill: #6b6b78;
+    -fx-wrap-text: true;
+}
+
+.dash-badge {
+    -fx-font-size: 10;
+    -fx-font-weight: bold;
+    -fx-padding: 2 8 2 8;
+    -fx-background-radius: 8;
+    -fx-border-radius: 8;
+}
+
+.dash-badge-3d {
+    -fx-text-fill: #6aacff;
+    -fx-background-color: #1a2a44;
+    -fx-border-color: #2a3a5a;
+}
+
+.dash-badge-2d {
+    -fx-text-fill: #6aee88;
+    -fx-background-color: #1a3a24;
+    -fx-border-color: #2a4a34;
+}
+
+.dash-tags-row {
+    -fx-padding: 4 0 0 0;
+}
+
+.dash-tag {
+    -fx-font-size: 9;
+    -fx-text-fill: #5a5a68;
+    -fx-padding: 1 6 1 6;
+    -fx-background-color: #1a1a20;
+    -fx-background-radius: 4;
+    -fx-border-color: #2a2a32;
+    -fx-border-radius: 4;
+}
+
+/* -- Learn cards ------------------------------------------------ */
+
+.dash-learn-card {
+    -fx-background-color: #1c1c22;
+}
+
+.dash-learn-card:hover {
+    -fx-background-color: #22222c;
+    -fx-border-color: #4a4a58;
+}
+
+.dash-learn-icon {
+    -fx-fill: #5a5a68;
+}
+
+.dash-learn-card:hover .dash-learn-icon {
+    -fx-fill: #8a8a98;
+}
+
+.dash-learn-title {
+    -fx-font-size: 12;
+    -fx-font-weight: bold;
+    -fx-text-fill: #c0c0cc;
+}
+
+.dash-learn-subtitle {
+    -fx-font-size: 10;
+    -fx-text-fill: #5a5a68;
+}
+
+/* -- Recent projects list --------------------------------------- */
+
+.dash-clear-btn {
+    -fx-font-size: 11;
+    -fx-text-fill: #5a5a68;
+    -fx-cursor: hand;
+    -fx-padding: 2 6 2 6;
+}
+
+.dash-clear-btn:hover {
+    -fx-text-fill: #e07070;
+}
+
+.dash-recent-row {
+    -fx-background-color: transparent;
+    -fx-cursor: hand;
+    -fx-border-color: transparent transparent #1e1e24 transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.dash-recent-row:hover {
+    -fx-background-color: #22222a;
+}
+
+.dash-recent-indicator {
+    -fx-fill: #4a9dfc;
+}
+
+.dash-indicator-2d {
+    -fx-fill: #4aee6a;
+}
+
+.dash-indicator-3d {
+    -fx-fill: #4a9dfc;
+}
+
+.dash-recent-name {
+    -fx-font-size: 13;
+    -fx-text-fill: #d0d0dd;
+    -fx-font-weight: bold;
+}
+
+.dash-recent-path {
+    -fx-font-size: 10;
+    -fx-text-fill: #52525e;
+}
+
+.dash-recent-time {
+    -fx-font-size: 10;
+    -fx-text-fill: #52525e;
+}
+
+.dash-recent-remove {
+    -fx-cursor: hand;
+    -fx-padding: 2 6 2 6;
+    -fx-background-color: transparent;
+    -fx-background-radius: 4;
+    -fx-opacity: 0;
+}
+
+.dash-recent-row:hover .dash-recent-remove {
+    -fx-opacity: 1;
+}
+
+.dash-recent-remove:hover {
+    -fx-background-color: #3a2020;
+}
+
+.dash-recent-remove-x {
+    -fx-font-size: 14;
+    -fx-text-fill: #6b6b78;
+}
+
+.dash-recent-remove:hover .dash-recent-remove-x {
+    -fx-text-fill: #e07070;
+}
+
+/* -- Empty state ------------------------------------------------ */
+
+.dash-empty-icon {
+    -fx-fill: #2a2a32;
+    -fx-scale-x: 2;
+    -fx-scale-y: 2;
+}
+
+.dash-empty-title {
+    -fx-font-size: 15;
+    -fx-text-fill: #5a5a68;
+    -fx-font-weight: bold;
+    -fx-padding: 16 0 0 0;
+}
+
+.dash-empty-desc {
+    -fx-font-size: 12;
+    -fx-text-fill: #3a3a48;
 }

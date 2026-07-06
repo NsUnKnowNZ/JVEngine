@@ -75,7 +75,7 @@ public final class AssetDatabase {
         Path assetsDir = projectDir.resolve("assets");
         if (!Files.isDirectory(assetsDir)) return 0;
 
-        int count = 0;
+        int beforeSize = byUuid.size();
         try {
             Files.walkFileTree(assetsDir, new SimpleFileVisitor<>() {
                 @Override
@@ -95,8 +95,7 @@ public final class AssetDatabase {
             LOG.warn("Failed to scan assets directory: {}", e.getMessage());
         }
 
-        int newCount = byUuid.size() - count;
-        return newCount;
+        return byUuid.size() - beforeSize;
     }
 
     public void save() {

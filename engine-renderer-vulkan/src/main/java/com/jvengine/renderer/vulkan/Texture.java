@@ -23,9 +23,14 @@ public final class Texture implements Disposable {
     private long imageMemory;
     private long imageView;
     private long sampler;
+    private int mipLevels = 1;
 
     private Texture(VkDevice device) {
         this.device = device;
+    }
+
+    static int calculateMipLevels(int width, int height) {
+        return (int) (Math.floor(Math.log(Math.max(width, height)) / Math.log(2)) + 1);
     }
 
     public static Texture createFromFile(VkDevice device, VkPhysicalDevice physical,
@@ -85,6 +90,7 @@ public final class Texture implements Disposable {
                                             CommandBuffers cmdBuffers, VkQueue queue,
                                             ByteBuffer pixels, int width, int height) {
         Texture tex = new Texture(device);
+        tex.mipLevels = calculateMipLevels(width, height);
         long imageSize = (long) width * height * 4;
 
         VulkanBuffer staging = VulkanBuffer.create(device, physical, imageSize,
@@ -97,14 +103,16 @@ public final class Texture implements Disposable {
         staging.unmap();
 
         tex.createImage(physical, width, height);
-        tex.transitionLayout(cmdBuffers, queue, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+        tex.transitionLayout(cmdBuffers, queue, VK_IMAGE_LAYOUT_UNDEFINED,
+                VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, tex.mipLevels);
         tex.copyBufferToImage(cmdBuffers, queue, staging.handle(), width, height);
-        tex.transitionLayout(cmdBuffers, queue, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 
         staging.dispose();
 
+        tex.generateMipmaps(cmdBuffers, queue, physical, width, height);
+
         tex.createImageView();
-        tex.createSampler();
+        tex.createSampler(physical);
         return tex;
     }
 
@@ -114,11 +122,11 @@ public final class Texture implements Disposable {
                     .sType$Default()
                     .imageType(VK_IMAGE_TYPE_2D)
                     .format(VK_FORMAT_R8G8B8A8_SRGB)
-                    .mipLevels(1)
+                    .mipLevels(mipLevels)
                     .arrayLayers(1)
                     .samples(VK_SAMPLE_COUNT_1_BIT)
                     .tiling(VK_IMAGE_TILING_OPTIMAL)
-                    .usage(VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT)
+                    .usage(VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT)
                     .sharingMode(VK_SHARING_MODE_EXCLUSIVE)
                     .initialLayout(VK_IMAGE_LAYOUT_UNDEFINED);
             imageInfo.extent().width(width).height(height).depth(1);
@@ -148,7 +156,9 @@ public final class Texture implements Disposable {
         }
     }
 
-    private void transitionLayout(CommandBuffers cmdBuffers, VkQueue queue, int oldLayout, int newLayout) {
+    private void transitionLayout(CommandBuffers cmdBuffers, VkQueue queue,
+                                   int oldLayout, int newLayout,
+                                   int baseMipLevel, int levelCount) {
         VkCommandBuffer cmd = cmdBuffers.beginSingleTime();
         try (MemoryStack stack = stackPush()) {
             int srcAccess, dstAccess, srcStage, dstStage;
@@ -178,12 +188,107 @@ public final class Texture implements Disposable {
                     .dstAccessMask(dstAccess);
             barrier.subresourceRange()
                     .aspectMask(VK_IMAGE_ASPECT_COLOR_BIT)
-                    .baseMipLevel(0)
-                    .levelCount(1)
+                    .baseMipLevel(baseMipLevel)
+                    .levelCount(levelCount)
                     .baseArrayLayer(0)
                     .layerCount(1);
 
             vkCmdPipelineBarrier(cmd, srcStage, dstStage, 0, null, null, barrier);
+        }
+        cmdBuffers.endSingleTime(cmd, queue);
+    }
+
+    private void generateMipmaps(CommandBuffers cmdBuffers, VkQueue queue,
+                                  VkPhysicalDevice physical, int width, int height) {
+        if (mipLevels <= 1) {
+            transitionLayout(cmdBuffers, queue, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                    VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0, 1);
+            return;
+        }
+
+        try (MemoryStack stack = stackPush()) {
+            VkFormatProperties formatProps = VkFormatProperties.calloc(stack);
+            vkGetPhysicalDeviceFormatProperties(physical, VK_FORMAT_R8G8B8A8_SRGB, formatProps);
+            if ((formatProps.optimalTilingFeatures() & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT) == 0) {
+                transitionLayout(cmdBuffers, queue, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                        VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0, mipLevels);
+                mipLevels = 1;
+                return;
+            }
+        }
+
+        VkCommandBuffer cmd = cmdBuffers.beginSingleTime();
+        try (MemoryStack stack = stackPush()) {
+            VkImageMemoryBarrier.Buffer barrier = VkImageMemoryBarrier.calloc(1, stack)
+                    .sType$Default()
+                    .srcQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED)
+                    .dstQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED)
+                    .image(image);
+            barrier.subresourceRange()
+                    .aspectMask(VK_IMAGE_ASPECT_COLOR_BIT)
+                    .levelCount(1)
+                    .baseArrayLayer(0)
+                    .layerCount(1);
+
+            int mipW = width, mipH = height;
+
+            for (int i = 1; i < mipLevels; i++) {
+                barrier.subresourceRange().baseMipLevel(i - 1);
+                barrier.oldLayout(VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL)
+                        .newLayout(VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL)
+                        .srcAccessMask(VK_ACCESS_TRANSFER_WRITE_BIT)
+                        .dstAccessMask(VK_ACCESS_TRANSFER_READ_BIT);
+
+                vkCmdPipelineBarrier(cmd,
+                        VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                        0, null, null, barrier);
+
+                int nextW = Math.max(1, mipW / 2);
+                int nextH = Math.max(1, mipH / 2);
+
+                VkImageBlit.Buffer blit = VkImageBlit.calloc(1, stack);
+                blit.srcOffsets(0).set(0, 0, 0);
+                blit.srcOffsets(1).set(mipW, mipH, 1);
+                blit.srcSubresource()
+                        .aspectMask(VK_IMAGE_ASPECT_COLOR_BIT)
+                        .mipLevel(i - 1)
+                        .baseArrayLayer(0)
+                        .layerCount(1);
+                blit.dstOffsets(0).set(0, 0, 0);
+                blit.dstOffsets(1).set(nextW, nextH, 1);
+                blit.dstSubresource()
+                        .aspectMask(VK_IMAGE_ASPECT_COLOR_BIT)
+                        .mipLevel(i)
+                        .baseArrayLayer(0)
+                        .layerCount(1);
+
+                vkCmdBlitImage(cmd,
+                        image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                        image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                        blit, VK_FILTER_LINEAR);
+
+                barrier.oldLayout(VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL)
+                        .newLayout(VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
+                        .srcAccessMask(VK_ACCESS_TRANSFER_READ_BIT)
+                        .dstAccessMask(VK_ACCESS_SHADER_READ_BIT);
+
+                vkCmdPipelineBarrier(cmd,
+                        VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                        0, null, null, barrier);
+
+                mipW = nextW;
+                mipH = nextH;
+            }
+
+            barrier.subresourceRange().baseMipLevel(mipLevels - 1);
+            barrier.oldLayout(VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL)
+                    .newLayout(VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL)
+                    .srcAccessMask(VK_ACCESS_TRANSFER_WRITE_BIT)
+                    .dstAccessMask(VK_ACCESS_SHADER_READ_BIT);
+
+            vkCmdPipelineBarrier(cmd,
+                    VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                    0, null, null, barrier);
         }
         cmdBuffers.endSingleTime(cmd, queue);
     }
@@ -219,7 +324,7 @@ public final class Texture implements Disposable {
             viewInfo.subresourceRange()
                     .aspectMask(VK_IMAGE_ASPECT_COLOR_BIT)
                     .baseMipLevel(0)
-                    .levelCount(1)
+                    .levelCount(mipLevels)
                     .baseArrayLayer(0)
                     .layerCount(1);
 
@@ -231,8 +336,12 @@ public final class Texture implements Disposable {
         }
     }
 
-    private void createSampler() {
+    private void createSampler(VkPhysicalDevice physical) {
         try (MemoryStack stack = stackPush()) {
+            VkPhysicalDeviceProperties props = VkPhysicalDeviceProperties.calloc(stack);
+            vkGetPhysicalDeviceProperties(physical, props);
+            float maxAniso = Math.min(props.limits().maxSamplerAnisotropy(), 16.0f);
+
             VkSamplerCreateInfo samplerInfo = VkSamplerCreateInfo.calloc(stack)
                     .sType$Default()
                     .magFilter(VK_FILTER_LINEAR)
@@ -240,8 +349,8 @@ public final class Texture implements Disposable {
                     .addressModeU(VK_SAMPLER_ADDRESS_MODE_REPEAT)
                     .addressModeV(VK_SAMPLER_ADDRESS_MODE_REPEAT)
                     .addressModeW(VK_SAMPLER_ADDRESS_MODE_REPEAT)
-                    .anisotropyEnable(false)
-                    .maxAnisotropy(1.0f)
+                    .anisotropyEnable(mipLevels > 1)
+                    .maxAnisotropy(maxAniso)
                     .borderColor(VK_BORDER_COLOR_INT_OPAQUE_BLACK)
                     .unnormalizedCoordinates(false)
                     .compareEnable(false)
@@ -249,7 +358,7 @@ public final class Texture implements Disposable {
                     .mipmapMode(VK_SAMPLER_MIPMAP_MODE_LINEAR)
                     .mipLodBias(0.0f)
                     .minLod(0.0f)
-                    .maxLod(0.0f);
+                    .maxLod((float) mipLevels);
 
             LongBuffer pSampler = stack.longs(0);
             if (vkCreateSampler(device, samplerInfo, null, pSampler) != VK_SUCCESS) {

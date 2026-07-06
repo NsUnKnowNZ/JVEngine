@@ -41,7 +41,7 @@ public final class ScriptCompiler {
         try {
             Files.createDirectories(outputDir);
         } catch (IOException e) {
-            errors.add("Failed to create output directory: " + e.getMessage());
+            errors.add("Failed to create output directory (" + e.getClass().getSimpleName() + "): " + e.getMessage());
             return new CompileResult(null, errors, 0);
         }
 
@@ -73,7 +73,7 @@ public final class ScriptCompiler {
                 return new CompileResult(null, errors, 0);
             }
         } catch (IOException e) {
-            errors.add("Compilation I/O error: " + e.getMessage());
+            errors.add("Compilation I/O error (" + e.getClass().getSimpleName() + "): " + e.getMessage());
             return new CompileResult(null, errors, 0);
         }
 
@@ -85,7 +85,7 @@ public final class ScriptCompiler {
             LOG.info("Compiled {} script(s) from {}", sourceFiles.size(), scriptsDir);
             return new CompileResult(loader, errors, sourceFiles.size());
         } catch (Exception e) {
-            errors.add("Failed to create class loader: " + e.getMessage());
+            errors.add("Failed to create class loader (" + e.getClass().getSimpleName() + "): " + e.getMessage());
             return new CompileResult(null, errors, 0);
         }
     }

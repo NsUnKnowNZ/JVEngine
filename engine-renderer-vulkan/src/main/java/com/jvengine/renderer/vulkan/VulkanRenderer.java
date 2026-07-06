@@ -8,6 +8,7 @@ import com.jvengine.core.Window;
 import com.jvengine.core.profiler.Profiler;
 import com.jvengine.core.ecs.ComponentStore;
 import com.jvengine.core.ecs.Scene;
+import com.jvengine.core.ecs.SpriteAnimationComponent;
 import com.jvengine.core.ecs.TransformComponent;
 import com.jvengine.core.particles.ParticleSystem;
 import com.jvengine.core.ui.UIButtonComponent;
@@ -32,7 +33,7 @@ import static org.lwjgl.vulkan.VK10.*;
 public final class VulkanRenderer implements Disposable {
 
     private static final Logger LOG = Logger.create(VulkanRenderer.class);
-    private static final long UBO_SIZE = 2 * 64;
+    private static final long UBO_SIZE = 2 * 64 + 2 * 16;
     private static final int MAX_MATERIALS = 64;
     private static final int PUSH_CONSTANT_SIZE = 96;
 
@@ -74,6 +75,21 @@ public final class VulkanRenderer implements Disposable {
     private final Matrix4f screenOrtho = new Matrix4f();
     private final Matrix4f tempMat = new Matrix4f();
 
+    private float lightDirX = -0.3f, lightDirY = -0.8f, lightDirZ = -0.5f;
+    private float lightIntensity = 1.0f;
+    private float ambientR = 0.15f, ambientG = 0.15f, ambientB = 0.2f;
+
+    private final Frustum frustum = new Frustum();
+    private final Matrix4f projView = new Matrix4f();
+
+    private static final int MAX_INSTANCES = 1024;
+    private static final int INSTANCE_DATA_STRIDE = 96; // mat4(64) + vec4 tint(16) + vec4 uvRect(16)
+    private VulkanBuffer[] instanceBuffers;
+    private ByteBuffer[] instanceBuffersMapped;
+    private long instanceDescLayout;
+    private long instanceDescPool;
+    private long[] instanceDescSets;
+
     public VulkanRenderer(Window window, EngineConfig config) {
         this.window = window;
         this.debug = config.debug();
@@ -104,11 +120,13 @@ public final class VulkanRenderer implements Disposable {
         descriptorManager.createLayout();
         descriptorManager.createPool(MAX_MATERIALS * SyncObjects.MAX_FRAMES_IN_FLIGHT);
 
+        createInstanceBuffers();
+
         pipeline = new GraphicsPipeline(device.logical(), renderPass.handle(),
-                descriptorManager.layout(), vertShader, fragShader);
+                descriptorManager.layout(), instanceDescLayout, vertShader, fragShader);
 
         overlayPipeline = new GraphicsPipeline(device.logical(), renderPass.handle(),
-                descriptorManager.layout(), vertShader, fragShader, true);
+                descriptorManager.layout(), instanceDescLayout, vertShader, fragShader, true);
 
         bitmapFont = new BitmapFont(device.logical(), device.physical(),
                 commandBuffers, device.graphicsQueue(), 32);
@@ -122,6 +140,17 @@ public final class VulkanRenderer implements Disposable {
     }
 
     public BitmapFont bitmapFont() { return bitmapFont; }
+
+    public void setLightDirection(float x, float y, float z) {
+        float len = (float) Math.sqrt(x * x + y * y + z * z);
+        if (len > 0) { lightDirX = x / len; lightDirY = y / len; lightDirZ = z / len; }
+    }
+
+    public void setLightIntensity(float intensity) { this.lightIntensity = intensity; }
+
+    public void setAmbientColor(float r, float g, float b) {
+        this.ambientR = r; this.ambientG = g; this.ambientB = b;
+    }
 
     // --- Resource factory methods ---
 
@@ -214,6 +243,8 @@ public final class VulkanRenderer implements Disposable {
 
     public Map<String, Mesh> meshRegistry() { return Collections.unmodifiableMap(meshByName); }
     public Map<String, Material> materialRegistry() { return Collections.unmodifiableMap(materialByName); }
+    public VulkanDevice device() { return device; }
+    public CommandBuffers commandBuffers() { return commandBuffers; }
 
     private void registerTexture(Texture texture) {
         if (!textureDescSets.containsKey(texture)) {
@@ -294,9 +325,20 @@ public final class VulkanRenderer implements Disposable {
         float aspect = (float) swapchain.width() / swapchain.height();
         camera.update(aspect);
 
+        projView.set(camera.projectionMatrix()).mul(camera.viewMatrix());
+        frustum.update(projView);
+
         ByteBuffer ubo = uniformBuffersMapped[frame];
         camera.viewMatrix().get(0, ubo);
         camera.projectionMatrix().get(64, ubo);
+        ubo.putFloat(128, lightDirX);
+        ubo.putFloat(132, lightDirY);
+        ubo.putFloat(136, lightDirZ);
+        ubo.putFloat(140, lightIntensity);
+        ubo.putFloat(144, ambientR);
+        ubo.putFloat(148, ambientG);
+        ubo.putFloat(152, ambientB);
+        ubo.putFloat(156, 1.0f);
     }
 
     private void recordCommandBuffer(VkCommandBuffer cmd, int imageIndex,
@@ -344,6 +386,8 @@ public final class VulkanRenderer implements Disposable {
         drawScene(cmd, scene, stack);
 
         vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, overlayPipeline.handle());
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, overlayPipeline.layout(),
+                1, stack.longs(instanceDescSets[currentFrame]), null);
         drawParticles(cmd, scene, camera, stack);
         drawUI(cmd, scene, camera, stack);
 
@@ -354,6 +398,8 @@ public final class VulkanRenderer implements Disposable {
         }
     }
 
+    private record BatchKey(Mesh mesh, Texture texture) {}
+
     private void drawScene(VkCommandBuffer cmd, Scene scene, MemoryStack stack) {
         ComponentStore<TransformComponent> transforms =
                 scene.componentStore(TransformComponent.class);
@@ -362,28 +408,72 @@ public final class VulkanRenderer implements Disposable {
 
         ByteBuffer pushData = stack.malloc(PUSH_CONSTANT_SIZE);
 
+        Map<BatchKey, List<TransformComponent>> batches = new LinkedHashMap<>();
+
         for (int entity : renderers.entities()) {
             TransformComponent transform = transforms.get(entity);
             MeshRendererComponent renderer = renderers.get(entity);
             if (transform == null) continue;
 
             Mesh mesh = renderer.mesh();
-            Texture texture = renderer.material().texture();
+            float scale = Math.max(Math.max(
+                    transform.scale().x, transform.scale().y), transform.scale().z);
+            float worldRadius = mesh.boundingRadius() * scale;
+            if (!frustum.testSphere(
+                    transform.position().x, transform.position().y, transform.position().z,
+                    worldRadius)) {
+                continue;
+            }
 
+            Texture texture = renderer.material().texture();
             long[] descSets = textureDescSets.get(texture);
             if (descSets == null) continue;
 
-            writePushConstants(pushData, transform.worldMatrix(), 1f, 1f, 1f, 1f);
-            vkCmdPushConstants(cmd, pipeline.layout(),
-                    VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, pushData);
+            batches.computeIfAbsent(new BatchKey(mesh, texture), k -> new ArrayList<>())
+                    .add(transform);
+        }
+
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.layout(),
+                1, stack.longs(instanceDescSets[currentFrame]), null);
+
+        for (var entry : batches.entrySet()) {
+            BatchKey key = entry.getKey();
+            List<TransformComponent> batch = entry.getValue();
+            Mesh mesh = key.mesh();
+            long[] descSets = textureDescSets.get(key.texture());
 
             vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.layout(),
                     0, stack.longs(descSets[currentFrame]), null);
-
             vkCmdBindVertexBuffers(cmd, 0, stack.longs(mesh.vertexBufferHandle()), stack.longs(0));
             vkCmdBindIndexBuffer(cmd, mesh.indexBufferHandle(), 0, VK_INDEX_TYPE_UINT32);
-            vkCmdDrawIndexed(cmd, mesh.indexCount(), 1, 0, 0, 0);
-            Profiler.get().recordDrawCall(mesh.indexCount() / 3);
+
+            if (batch.size() == 1) {
+                writePushConstants(pushData, batch.get(0).worldMatrix(), 1f, 1f, 1f, 1f);
+                vkCmdPushConstants(cmd, pipeline.layout(),
+                        VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, pushData);
+                vkCmdDrawIndexed(cmd, mesh.indexCount(), 1, 0, 0, 0);
+            } else {
+                int count = Math.min(batch.size(), MAX_INSTANCES);
+                ByteBuffer instanceData = instanceBuffersMapped[currentFrame];
+                for (int i = 0; i < count; i++) {
+                    int off = i * INSTANCE_DATA_STRIDE;
+                    batch.get(i).worldMatrix().get(off, instanceData);
+                    instanceData.putFloat(off + 64, 1f);
+                    instanceData.putFloat(off + 68, 1f);
+                    instanceData.putFloat(off + 72, 1f);
+                    instanceData.putFloat(off + 76, 1f);
+                    instanceData.putFloat(off + 80, 0f);
+                    instanceData.putFloat(off + 84, 0f);
+                    instanceData.putFloat(off + 88, 1f);
+                    instanceData.putFloat(off + 92, 1f);
+                }
+
+                writePushConstants(pushData, batch.get(0).worldMatrix(), 1f, 1f, 1f, 1f);
+                vkCmdPushConstants(cmd, pipeline.layout(),
+                        VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, pushData);
+                vkCmdDrawIndexed(cmd, mesh.indexCount(), count, 0, 0, 0);
+            }
+            Profiler.get().recordDrawCall(mesh.indexCount() / 3 * batch.size());
         }
 
         drawSprites(cmd, scene, stack, pushData);
@@ -394,6 +484,8 @@ public final class VulkanRenderer implements Disposable {
                 scene.componentStore(TransformComponent.class);
         ComponentStore<SpriteComponent> sprites =
                 scene.componentStore(SpriteComponent.class);
+        ComponentStore<SpriteAnimationComponent> spriteAnims =
+                scene.componentStore(SpriteAnimationComponent.class);
         if (sprites.size() == 0) return;
 
         Mesh quad = quadMesh();
@@ -419,8 +511,24 @@ public final class VulkanRenderer implements Disposable {
             long[] descSets = textureDescSets.get(texture);
             if (descSets == null) continue;
 
+            float uvX = sprite.uvX(), uvY = sprite.uvY();
+            float uvW = sprite.uvW(), uvH = sprite.uvH();
+
+            SpriteAnimationComponent anim = spriteAnims.get(entity);
+            if (anim != null && anim.currentFrame() != null) {
+                SpriteAnimationComponent.Frame frame = anim.currentFrame();
+                uvX = frame.uvX();
+                uvY = frame.uvY();
+                uvW = frame.uvW();
+                uvH = frame.uvH();
+            }
+
+            if (sprite.flipX()) { uvX = uvX + uvW; uvW = -uvW; }
+            if (sprite.flipY()) { uvY = uvY + uvH; uvH = -uvH; }
+
             writePushConstants(pushData, transform.worldMatrix(),
-                    sprite.r(), sprite.g(), sprite.b(), sprite.a());
+                    sprite.r(), sprite.g(), sprite.b(), sprite.a(),
+                    uvX, uvY, uvW, uvH);
             vkCmdPushConstants(cmd, pipeline.layout(),
                     VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, pushData);
 
@@ -599,6 +707,86 @@ public final class VulkanRenderer implements Disposable {
                 "/shaders/mesh.frag", shaderc_glsl_fragment_shader);
     }
 
+    private void createInstanceBuffers() {
+        int count = SyncObjects.MAX_FRAMES_IN_FLIGHT;
+        long bufSize = (long) MAX_INSTANCES * INSTANCE_DATA_STRIDE;
+        instanceBuffers = new VulkanBuffer[count];
+        instanceBuffersMapped = new ByteBuffer[count];
+        for (int i = 0; i < count; i++) {
+            instanceBuffers[i] = VulkanBuffer.create(device.logical(), device.physical(),
+                    bufSize, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
+                    VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
+            instanceBuffersMapped[i] = instanceBuffers[i].map();
+        }
+
+        try (MemoryStack stack = stackPush()) {
+            VkDescriptorSetLayoutBinding.Buffer binding = VkDescriptorSetLayoutBinding.calloc(1, stack)
+                    .binding(0)
+                    .descriptorType(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER)
+                    .descriptorCount(1)
+                    .stageFlags(VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT);
+
+            VkDescriptorSetLayoutCreateInfo layoutInfo = VkDescriptorSetLayoutCreateInfo.calloc(stack)
+                    .sType$Default()
+                    .pBindings(binding);
+
+            LongBuffer pLayout = stack.longs(0);
+            if (vkCreateDescriptorSetLayout(device.logical(), layoutInfo, null, pLayout) != VK_SUCCESS) {
+                throw new RuntimeException("Failed to create instance descriptor set layout");
+            }
+            instanceDescLayout = pLayout.get(0);
+
+            VkDescriptorPoolSize.Buffer poolSize = VkDescriptorPoolSize.calloc(1, stack)
+                    .type(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER)
+                    .descriptorCount(count);
+
+            VkDescriptorPoolCreateInfo poolInfo = VkDescriptorPoolCreateInfo.calloc(stack)
+                    .sType$Default()
+                    .pPoolSizes(poolSize)
+                    .maxSets(count);
+
+            LongBuffer pPool = stack.longs(0);
+            if (vkCreateDescriptorPool(device.logical(), poolInfo, null, pPool) != VK_SUCCESS) {
+                throw new RuntimeException("Failed to create instance descriptor pool");
+            }
+            instanceDescPool = pPool.get(0);
+
+            LongBuffer layouts = stack.mallocLong(count);
+            for (int i = 0; i < count; i++) layouts.put(i, instanceDescLayout);
+
+            VkDescriptorSetAllocateInfo allocInfo = VkDescriptorSetAllocateInfo.calloc(stack)
+                    .sType$Default()
+                    .descriptorPool(instanceDescPool)
+                    .pSetLayouts(layouts);
+
+            LongBuffer pSets = stack.mallocLong(count);
+            if (vkAllocateDescriptorSets(device.logical(), allocInfo, pSets) != VK_SUCCESS) {
+                throw new RuntimeException("Failed to allocate instance descriptor sets");
+            }
+
+            instanceDescSets = new long[count];
+            for (int i = 0; i < count; i++) {
+                instanceDescSets[i] = pSets.get(i);
+
+                VkDescriptorBufferInfo.Buffer bufInfo = VkDescriptorBufferInfo.calloc(1, stack)
+                        .buffer(instanceBuffers[i].handle())
+                        .offset(0)
+                        .range(bufSize);
+
+                VkWriteDescriptorSet.Buffer write = VkWriteDescriptorSet.calloc(1, stack)
+                        .sType$Default()
+                        .dstSet(instanceDescSets[i])
+                        .dstBinding(0)
+                        .dstArrayElement(0)
+                        .descriptorType(VK_DESCRIPTOR_TYPE_STORAGE_BUFFER)
+                        .descriptorCount(1)
+                        .pBufferInfo(bufInfo);
+
+                vkUpdateDescriptorSets(device.logical(), write, null);
+            }
+        }
+    }
+
     private void createUniformBuffers() {
         int count = SyncObjects.MAX_FRAMES_IN_FLIGHT;
         uniformBuffers = new VulkanBuffer[count];
@@ -643,6 +831,16 @@ public final class VulkanRenderer implements Disposable {
         for (int i = 0; i < uniformBuffers.length; i++) {
             uniformBuffers[i].unmap();
             uniformBuffers[i].dispose();
+        }
+        for (int i = 0; i < instanceBuffers.length; i++) {
+            instanceBuffers[i].unmap();
+            instanceBuffers[i].dispose();
+        }
+        if (instanceDescPool != VK_NULL_HANDLE) {
+            vkDestroyDescriptorPool(device.logical(), instanceDescPool, null);
+        }
+        if (instanceDescLayout != VK_NULL_HANDLE) {
+            vkDestroyDescriptorSetLayout(device.logical(), instanceDescLayout, null);
         }
 
         overlayPipeline.dispose();

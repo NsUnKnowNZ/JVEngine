@@ -4,6 +4,7 @@ import com.jvengine.core.Logger;
 import com.jvengine.core.Window;
 import com.jvengine.core.audio.AudioManager;
 import com.jvengine.core.ecs.*;
+import com.jvengine.core.ecs.SceneManager;
 import com.jvengine.core.physics2d.BoxCollider2DComponent;
 import com.jvengine.core.physics2d.CollisionEvent;
 import com.jvengine.core.physics2d.Physics2DSystem;
@@ -18,6 +19,7 @@ public final class ScriptSystem implements GameSystem {
     private ClassLoader scriptClassLoader;
     private Physics2DSystem physics;
     private AudioManager audioManager;
+    private SceneManager sceneManager;
 
     public ScriptSystem(Window window) {
         this.window = window;
@@ -35,8 +37,19 @@ public final class ScriptSystem implements GameSystem {
         this.audioManager = audioManager;
     }
 
+    public void setSceneManager(SceneManager sceneManager) {
+        this.sceneManager = sceneManager;
+    }
+
+    private boolean listenerRegistered;
+
     @Override
     public void update(Scene scene, float deltaTime) {
+        if (!listenerRegistered) {
+            scene.addDestroyListener(entity -> notifyDestroy(scene, entity));
+            listenerRegistered = true;
+        }
+
         ComponentStore<ScriptComponent> scripts = scene.componentStore(ScriptComponent.class);
 
         for (int entity : scripts.entities()) {
@@ -120,6 +133,7 @@ public final class ScriptSystem implements GameSystem {
             GameScript instance = (GameScript) clazz.getDeclaredConstructor().newInstance();
             instance.bind(entity, scene, window);
             if (audioManager != null) instance.setAudioManager(audioManager);
+            if (sceneManager != null) instance.setSceneManager(sceneManager);
             sc.setInstance(instance);
         } catch (ClassNotFoundException e) {
             sc.setError("Class not found: " + sc.scriptClassName());
@@ -127,6 +141,17 @@ public final class ScriptSystem implements GameSystem {
         } catch (Exception e) {
             sc.setError("Failed to create: " + e.getMessage());
             LOG.error("Failed to instantiate script '{}': {}", sc.scriptClassName(), e.getMessage());
+        }
+    }
+
+    private void notifyDestroy(Scene scene, int entity) {
+        ScriptComponent sc = scene.getComponent(entity, ScriptComponent.class);
+        if (sc == null || sc.instance() == null) return;
+        try {
+            sc.instance().onDestroy();
+        } catch (Exception e) {
+            LOG.error("onDestroy error in '{}' on entity {}: {}",
+                    sc.scriptClassName(), entity, e.getMessage());
         }
     }
 }

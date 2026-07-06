@@ -147,6 +147,14 @@ public final class PluginManager {
             } catch (Exception e) {
                 LOG.error("Failed to disable plugin {}: {}", lp.descriptor.id(), e.getMessage());
             }
+            if (lp.classLoader instanceof URLClassLoader ucl) {
+                try {
+                    ucl.close();
+                } catch (IOException e) {
+                    LOG.warn("Failed to close class loader for plugin {}: {}",
+                            lp.descriptor.id(), e.getMessage());
+                }
+            }
         }
     }
 

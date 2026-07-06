@@ -36,12 +36,29 @@ public final class SpriteComponentAdapter implements ComponentAdapter<SpriteComp
         return obj;
     }
 
+    public void setProjectDir(java.nio.file.Path projectDir) {
+        this.projectDir = projectDir;
+    }
+
+    private java.nio.file.Path projectDir;
+
     @Override
     public SpriteComponent fromJson(JsonObject json) {
         String matName = json.has("material") ? json.get("material").getAsString() : "builtin:white";
         Material material = renderer.getMaterial(matName);
+        if (material == null && !matName.startsWith("builtin:") && projectDir != null) {
+            java.nio.file.Path texPath = projectDir.resolve(matName);
+            if (java.nio.file.Files.exists(texPath)) {
+                Texture tex = Texture.createFromFile(
+                        renderer.device().logical(), renderer.device().physical(),
+                        renderer.commandBuffers(), renderer.device().graphicsQueue(),
+                        texPath.toString());
+                material = renderer.createMaterial(tex);
+                renderer.registerMaterial(matName, material);
+            }
+        }
         if (material == null) {
-            throw new RuntimeException("Unknown material: " + matName);
+            material = renderer.getMaterial("builtin:white");
         }
 
         SpriteComponent sc = new SpriteComponent(material);

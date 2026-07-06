@@ -68,10 +68,16 @@ public final class Camera {
 
     public Mode mode() { return mode; }
     public Camera setMode(Mode mode) { this.mode = mode; return this; }
+    public float fov() { return fov; }
+    public Camera setFov(float fov) { this.fov = fov; return this; }
     public float orthoSize() { return orthoSize; }
     public Camera setOrthoSize(float size) { this.orthoSize = size; return this; }
     public Camera setNear(float near) { this.near = near; return this; }
     public Camera setFar(float far) { this.far = far; return this; }
+    public float yaw() { return yaw; }
+    public Camera setYaw(float yaw) { this.yaw = yaw; return this; }
+    public float pitch() { return pitch; }
+    public Camera setPitch(float pitch) { this.pitch = Math.clamp(pitch, -89f, 89f); return this; }
 
     public Matrix4f viewMatrix() { return viewMatrix; }
     public Matrix4f projectionMatrix() { return projectionMatrix; }

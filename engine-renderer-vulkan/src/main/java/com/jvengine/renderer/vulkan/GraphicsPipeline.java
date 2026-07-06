@@ -16,20 +16,20 @@ public final class GraphicsPipeline implements Disposable {
     private long pipelineLayout;
 
     public GraphicsPipeline(VkDevice device, long renderPass,
-                            long descriptorSetLayout,
+                            long descriptorSetLayout, long instanceDescLayout,
                             ShaderModule vertShader, ShaderModule fragShader) {
-        this(device, renderPass, descriptorSetLayout, vertShader, fragShader, false);
+        this(device, renderPass, descriptorSetLayout, instanceDescLayout, vertShader, fragShader, false);
     }
 
     public GraphicsPipeline(VkDevice device, long renderPass,
-                            long descriptorSetLayout,
+                            long descriptorSetLayout, long instanceDescLayout,
                             ShaderModule vertShader, ShaderModule fragShader,
                             boolean overlay) {
         this.device = device;
-        createPipeline(renderPass, descriptorSetLayout, vertShader, fragShader, overlay);
+        createPipeline(renderPass, descriptorSetLayout, instanceDescLayout, vertShader, fragShader, overlay);
     }
 
-    private void createPipeline(long renderPass, long descriptorSetLayout,
+    private void createPipeline(long renderPass, long descriptorSetLayout, long instanceDescLayout,
                                 ShaderModule vertShader, ShaderModule fragShader,
                                 boolean overlay) {
         try (MemoryStack stack = stackPush()) {
@@ -126,7 +126,7 @@ public final class GraphicsPipeline implements Disposable {
 
             VkPipelineLayoutCreateInfo layoutInfo = VkPipelineLayoutCreateInfo.calloc(stack)
                     .sType$Default()
-                    .pSetLayouts(stack.longs(descriptorSetLayout))
+                    .pSetLayouts(stack.longs(descriptorSetLayout, instanceDescLayout))
                     .pPushConstantRanges(pushConstantRange);
 
             LongBuffer pLayout = stack.longs(0);

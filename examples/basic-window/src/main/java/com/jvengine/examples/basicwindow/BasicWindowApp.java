@@ -8,6 +8,7 @@ import com.jvengine.core.ecs.Scene;
 import com.jvengine.core.ecs.TransformComponent;
 import com.jvengine.core.ecs.TransformSystem;
 import com.jvengine.core.project.Project;
+import com.jvengine.core.serialization.CameraComponentAdapter;
 import com.jvengine.core.serialization.SceneSerializer;
 import com.jvengine.core.serialization.TransformComponentAdapter;
 import com.jvengine.renderer.vulkan.MeshRendererComponent;
@@ -41,12 +42,13 @@ public final class BasicWindowApp {
         SceneSerializer serializer = new SceneSerializer();
         serializer.registerAdapter(new TransformComponentAdapter());
         serializer.registerAdapter(new MeshRendererComponentAdapter(renderer));
+        serializer.registerAdapter(new CameraComponentAdapter());
 
         Project project;
         Scene scene;
 
-        Path projectFile = PROJECT_DIR.resolve("project.jvengine.json");
-        if (Files.exists(projectFile)) {
+        Path projectFile = Project.findProjectFile(PROJECT_DIR);
+        if (projectFile != null) {
             project = Project.open(PROJECT_DIR);
             Path sceneFile = PROJECT_DIR.resolve(project.defaultScene());
             if (Files.exists(sceneFile)) {

@@ -6,12 +6,18 @@ import java.util.*;
 
 public final class Scene {
 
+    @FunctionalInterface
+    public interface DestroyListener {
+        void onEntityDestroyed(int entity);
+    }
+
     private int nextEntityId = 1;
     private final Set<Integer> entities = new LinkedHashSet<>();
     private final Map<Class<? extends Component>, ComponentStore<?>> stores = new HashMap<>();
     private final Map<Integer, Integer> parentMap = new HashMap<>();
     private final Map<Integer, List<Integer>> childrenMap = new HashMap<>();
     private final List<GameSystem> systems = new ArrayList<>();
+    private final List<DestroyListener> destroyListeners = new ArrayList<>();
 
     public int createEntity() {
         int id = nextEntityId++;
@@ -25,9 +31,19 @@ public final class Scene {
         return id;
     }
 
+    public void addDestroyListener(DestroyListener listener) {
+        destroyListeners.add(listener);
+    }
+
     public void destroyEntity(int entity) {
         for (int child : new ArrayList<>(getChildren(entity))) {
             destroyEntity(child);
+        }
+
+        for (DestroyListener listener : destroyListeners) {
+            try {
+                listener.onEntityDestroyed(entity);
+            } catch (Exception ignored) {}
         }
 
         setParent(entity, 0);

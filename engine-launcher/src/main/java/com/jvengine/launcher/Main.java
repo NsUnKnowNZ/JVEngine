@@ -14,6 +14,7 @@ import com.jvengine.core.animation.AnimationSystem;
 import com.jvengine.core.audio.AudioClip;
 import com.jvengine.core.audio.AudioManager;
 import com.jvengine.core.audio.AudioSystem;
+import com.jvengine.core.ecs.CameraComponent;
 import com.jvengine.core.ecs.Scene;
 import com.jvengine.core.ecs.SpriteAnimationSystem;
 import com.jvengine.core.ecs.TransformComponent;
@@ -76,7 +77,21 @@ public final class Main {
         window.init();
 
         VulkanRenderer renderer = new VulkanRenderer(window, config);
-        renderer.init();
+        try {
+            renderer.init();
+        } catch (Exception e) {
+            window.dispose();
+            System.err.println("=== Vulkan Initialization Failed ===");
+            System.err.println("Vulkan is not available on this system.");
+            System.err.println("Reason: " + e.getMessage());
+            System.err.println();
+            System.err.println("Please check:");
+            System.err.println("  - Your GPU drivers are up to date");
+            System.err.println("  - Your GPU supports Vulkan");
+            System.err.println("  - Vulkan runtime is installed");
+            LOG.error("Vulkan init failed: {}", e.getMessage(), e);
+            return;
+        }
         renderer.registerBuiltins();
 
         AudioManager audioManager = new AudioManager();
@@ -88,9 +103,13 @@ public final class Main {
 
         SceneSerializer serializer = new SceneSerializer();
         serializer.registerAdapter(new TransformComponentAdapter());
-        serializer.registerAdapter(new MeshRendererComponentAdapter(renderer));
+        MeshRendererComponentAdapter meshAdapter = new MeshRendererComponentAdapter(renderer);
+        meshAdapter.setProjectDir(PROJECT_DIR);
+        serializer.registerAdapter(meshAdapter);
         serializer.registerAdapter(new ScriptComponentAdapter());
-        serializer.registerAdapter(new SpriteComponentAdapter(renderer));
+        SpriteComponentAdapter spriteAdapter = new SpriteComponentAdapter(renderer);
+        spriteAdapter.setProjectDir(PROJECT_DIR);
+        serializer.registerAdapter(spriteAdapter);
         serializer.registerAdapter(new RigidBody2DComponentAdapter());
         serializer.registerAdapter(new BoxCollider2DComponentAdapter());
         serializer.registerAdapter(new SpriteAnimationComponentAdapter());
@@ -101,12 +120,13 @@ public final class Main {
         serializer.registerAdapter(new UIImageComponentAdapter());
         serializer.registerAdapter(new UITextComponentAdapter());
         serializer.registerAdapter(new UIButtonComponentAdapter());
+        serializer.registerAdapter(new CameraComponentAdapter());
 
         Project project;
         Scene scene;
 
-        Path projectFile = PROJECT_DIR.resolve("project.jvengine.json");
-        if (Files.exists(projectFile)) {
+        Path projectFile = Project.findProjectFile(PROJECT_DIR);
+        if (projectFile != null) {
             project = Project.open(PROJECT_DIR);
             mode2D = "2D".equalsIgnoreCase(project.buildSettings().mode()) || mode2D;
             Path sceneFile = PROJECT_DIR.resolve(project.defaultScene());
@@ -175,11 +195,7 @@ public final class Main {
         pluginManager.enableAll();
 
         Camera camera = new Camera();
-        if (mode2D) {
-            camera.setMode(Camera.Mode.ORTHOGRAPHIC);
-            camera.setOrthoSize(7f);
-            camera.position().set(0, 3, 10);
-        }
+        applyCameraFromScene(camera, scene);
 
         double lastTime = window.getTime();
         LOG.info("Scene ready with {} entities", scene.entityCount());
@@ -194,7 +210,7 @@ public final class Main {
             float dt = Math.min((float) (now - lastTime), 0.05f);
             lastTime = now;
 
-            if (mode2D) {
+            if (camera.mode() == Camera.Mode.ORTHOGRAPHIC) {
                 update2DCamera(window, camera, dt);
             } else {
                 updateCamera(window, camera, dt);
@@ -216,6 +232,10 @@ public final class Main {
     private static Scene create3DScene(VulkanRenderer renderer) {
         Scene scene = new Scene();
         scene.addSystem(new TransformSystem());
+
+        int cam = scene.createEntity("Camera");
+        scene.addComponent(cam, new TransformComponent().setPosition(0f, 1f, 4f));
+        scene.addComponent(cam, new CameraComponent());
 
         int triangle = scene.createEntity("Triangle");
         scene.addComponent(triangle, new TransformComponent().setPosition(-1.5f, 0.0f, 0.0f));
@@ -241,6 +261,11 @@ public final class Main {
     private static Scene create2DScene(VulkanRenderer renderer) {
         Scene scene = new Scene();
         scene.addSystem(new TransformSystem());
+
+        int cam = scene.createEntity("Camera");
+        scene.addComponent(cam, new TransformComponent().setPosition(0f, 3f, 10f));
+        scene.addComponent(cam, new CameraComponent()
+                .setMode(Camera.Mode.ORTHOGRAPHIC).setOrthoSize(7f));
 
         int player = scene.createEntity("Player");
         scene.addComponent(player, new TransformComponent().setPosition(0, 4, 0));
@@ -335,9 +360,24 @@ public final class Main {
         if (window.isKeyPressed(GLFW_KEY_DOWN))  camera.position().y -= panSpeed;
     }
 
+    private static void applyCameraFromScene(Camera camera, Scene scene) {
+        var cameraStore = scene.componentStore(
+                com.jvengine.core.ecs.CameraComponent.class);
+        if (cameraStore.size() == 0) return;
+
+        int entity = cameraStore.entities().iterator().next();
+        com.jvengine.core.ecs.CameraComponent cc = cameraStore.get(entity);
+        cc.applyTo(camera);
+
+        TransformComponent tc = scene.getComponent(entity, TransformComponent.class);
+        if (tc != null) {
+            camera.position().set(tc.position());
+        }
+    }
+
     private static void runExport(Path outputDir) {
-        Path projectFile = PROJECT_DIR.resolve("project.jvengine.json");
-        if (!Files.exists(projectFile)) {
+        Path projectFile = Project.findProjectFile(PROJECT_DIR);
+        if (projectFile == null) {
             LOG.error("No project found at {}. Run without --export first to create one.", PROJECT_DIR);
             return;
         }

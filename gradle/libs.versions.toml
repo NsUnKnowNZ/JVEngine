@@ -3,6 +3,7 @@ lwjgl = "3.3.4"
 joml = "1.10.8"
 slf4j = "2.0.16"
 gson = "2.11.0"
+jna = "5.14.0"
 javafx = "24"
 
 [libraries]
@@ -17,3 +18,4 @@ joml = { module = "org.joml:joml", version.ref = "joml" }
 slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
 slf4j-simple = { module = "org.slf4j:slf4j-simple", version.ref = "slf4j" }
 gson = { module = "com.google.code.gson:gson", version.ref = "gson" }
+jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }

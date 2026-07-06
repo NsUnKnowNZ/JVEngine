@@ -6,6 +6,8 @@ import com.jvengine.core.ecs.Component;
 import com.jvengine.core.ecs.NameComponent;
 import com.jvengine.core.ecs.Scene;
 
+import com.jvengine.core.ecs.SceneMetadata;
+
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -23,7 +25,19 @@ public final class SceneSerializer {
     }
 
     public void save(Scene scene, Path file) {
+        save(scene, file, null);
+    }
+
+    public void save(Scene scene, Path file, SceneMetadata metadata) {
         JsonObject root = new JsonObject();
+
+        if (metadata != null) {
+            JsonObject meta = new JsonObject();
+            meta.addProperty("id", metadata.id());
+            meta.addProperty("displayName", metadata.displayName());
+            root.add("metadata", meta);
+        }
+
         JsonArray entities = new JsonArray();
 
         List<Integer> entityIds = new ArrayList<>(scene.entities());
@@ -66,6 +80,44 @@ public final class SceneSerializer {
         }
     }
 
+    public record LoadResult(Scene scene, SceneMetadata metadata) {}
+
+    public static SceneMetadata readMetadata(Path file) {
+        try {
+            String json = Files.readString(file);
+            JsonObject root = GSON.fromJson(json, JsonObject.class);
+            return parseMetadata(root, file);
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
+    public LoadResult loadWithMetadata(Path file) {
+        String json;
+        try {
+            json = Files.readString(file);
+        } catch (IOException e) {
+            throw new RuntimeException("Failed to read scene file: " + file, e);
+        }
+
+        JsonObject root = GSON.fromJson(json, JsonObject.class);
+        SceneMetadata metadata = parseMetadata(root, file);
+        Scene scene = parseScene(root);
+        return new LoadResult(scene, metadata);
+    }
+
+    private static SceneMetadata parseMetadata(JsonObject root, Path file) {
+        if (root.has("metadata")) {
+            JsonObject meta = root.getAsJsonObject("metadata");
+            String id = meta.has("id") ? meta.get("id").getAsString() : java.util.UUID.randomUUID().toString();
+            String name = meta.has("displayName") ? meta.get("displayName").getAsString()
+                    : file.getFileName().toString().replace(".scene.json", "");
+            return new SceneMetadata(id, name);
+        }
+        String name = file.getFileName().toString().replace(".scene.json", "");
+        return SceneMetadata.withName(name);
+    }
+
     public Scene load(Path file) {
         String json;
         try {
@@ -75,6 +127,12 @@ public final class SceneSerializer {
         }
 
         JsonObject root = GSON.fromJson(json, JsonObject.class);
+        Scene scene = parseScene(root);
+        LOG.info("Scene loaded: {} ({} entities)", file, scene.entityCount());
+        return scene;
+    }
+
+    private Scene parseScene(JsonObject root) {
         JsonArray entitiesArr = root.getAsJsonArray("entities");
         if (entitiesArr == null) return new Scene();
 
@@ -109,7 +167,6 @@ public final class SceneSerializer {
             }
         }
 
-        LOG.info("Scene loaded: {} ({} entities)", file, createdIds.length);
         return scene;
     }
 }

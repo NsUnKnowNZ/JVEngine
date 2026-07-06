@@ -1,5 +1,6 @@
 package com.jvengine.editor;
 
+import com.google.gson.JsonObject;
 import com.jvengine.core.project.Project;
 import javafx.beans.property.*;
 import javafx.collections.FXCollections;
@@ -8,6 +9,7 @@ import javafx.collections.ObservableList;
 import java.nio.file.Path;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
 
 public final class EditorState {
 
@@ -18,9 +20,13 @@ public final class EditorState {
     private Path sceneFile;
 
     private final IntegerProperty selectedEntity = new SimpleIntegerProperty(-1);
+    private final ObservableList<Integer> selectedEntities = FXCollections.observableArrayList();
     private final BooleanProperty previewRunning = new SimpleBooleanProperty(false);
     private final BooleanProperty sceneDirty = new SimpleBooleanProperty(false);
     private final ObservableList<String> logMessages = FXCollections.observableArrayList();
+
+    private String clipboardComponentName;
+    private JsonObject clipboardComponentData;
 
     public Project project() { return project; }
     public void setProject(Project project) { this.project = project; }
@@ -33,7 +39,18 @@ public final class EditorState {
 
     public IntegerProperty selectedEntityProperty() { return selectedEntity; }
     public int selectedEntity() { return selectedEntity.get(); }
-    public void selectEntity(int index) { selectedEntity.set(index); }
+
+    public void selectEntity(int index) {
+        selectedEntities.setAll(index >= 0 ? List.of(index) : List.of());
+        selectedEntity.set(index);
+    }
+
+    public ObservableList<Integer> selectedEntities() { return selectedEntities; }
+
+    public void selectEntities(List<Integer> indices) {
+        selectedEntities.setAll(indices);
+        selectedEntity.set(indices.isEmpty() ? -1 : indices.get(0));
+    }
 
     public BooleanProperty previewRunningProperty() { return previewRunning; }
     public boolean isPreviewRunning() { return previewRunning.get(); }
@@ -48,5 +65,17 @@ public final class EditorState {
     public void log(String message) {
         String timestamped = "[" + LocalTime.now().format(TIME_FMT) + "] " + message;
         logMessages.add(timestamped);
+    }
+
+    public String clipboardComponentName() { return clipboardComponentName; }
+    public JsonObject clipboardComponentData() { return clipboardComponentData; }
+
+    public void copyComponent(String name, JsonObject data) {
+        this.clipboardComponentName = name;
+        this.clipboardComponentData = data.deepCopy();
+    }
+
+    public boolean hasClipboardComponent() {
+        return clipboardComponentName != null && clipboardComponentData != null;
     }
 }

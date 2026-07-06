@@ -11,6 +11,33 @@ extra["lwjglNatives"] = run {
     }
 }
 
+tasks.register("qualityGate") {
+    group = "verification"
+    description = "Runs the full release quality gate: clean build + all tests"
+    dependsOn(":engine-core:test")
+    dependsOn(subprojects.map { it.tasks.named("build") })
+    dependsOn(":examples-example-plugin:jar")
+    dependsOn(":engine-editor:distZip")
+    dependsOn(":engine-launcher:distZip")
+    doLast {
+        println()
+        println("============================================")
+        println(" Quality Gate: PASS")
+        println("============================================")
+        println(" All modules built. All tests passed.")
+        println(" Distribution ZIPs created.")
+        println()
+        println(" Next: run manual smoke tests.")
+        println(" See docs/RELEASE_QUALITY_GATE.md Section 3.")
+        println()
+        println(" Quick smoke commands:")
+        println("   gradlew :engine-launcher:run")
+        println("   gradlew :engine-launcher:run --args=\"2d\"")
+        println("   gradlew :engine-editor:run")
+        println("============================================")
+    }
+}
+
 subprojects {
     apply(plugin = "java-library")
 

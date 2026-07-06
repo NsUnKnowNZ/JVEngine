@@ -1,10 +1,13 @@
 package com.jvengine.core;
 
+import org.lwjgl.glfw.GLFWImage;
 import org.lwjgl.system.MemoryStack;
 
+import java.nio.ByteBuffer;
 import java.nio.IntBuffer;
 
 import static org.lwjgl.glfw.GLFW.*;
+import static org.lwjgl.stb.STBImage.*;
 import static org.lwjgl.system.MemoryStack.stackPush;
 import static org.lwjgl.system.MemoryUtil.NULL;
 
@@ -107,6 +110,22 @@ public final class Window implements Disposable {
             var yBuf = stack.mallocDouble(1);
             glfwGetCursorPos(handle, xBuf, yBuf);
             return yBuf.get(0);
+        }
+    }
+
+    public void setIcon(String filePath) {
+        try (MemoryStack stack = stackPush()) {
+            IntBuffer w = stack.mallocInt(1);
+            IntBuffer h = stack.mallocInt(1);
+            IntBuffer ch = stack.mallocInt(1);
+
+            ByteBuffer pixels = stbi_load(filePath, w, h, ch, STBI_rgb_alpha);
+            if (pixels == null) return;
+
+            GLFWImage.Buffer icons = GLFWImage.calloc(1, stack);
+            icons.get(0).set(w.get(0), h.get(0), pixels);
+            glfwSetWindowIcon(handle, icons);
+            stbi_image_free(pixels);
         }
     }
 

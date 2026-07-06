@@ -9,6 +9,7 @@ import com.jvengine.core.audio.AudioManager;
 import com.jvengine.core.audio.AudioSystem;
 import com.jvengine.core.ecs.Scene;
 import com.jvengine.core.ecs.SpriteAnimationSystem;
+import com.jvengine.core.ecs.TransformComponent;
 import com.jvengine.core.ecs.TransformSystem;
 import com.jvengine.core.particles.ParticleSystem;
 import com.jvengine.core.physics2d.Physics2DSystem;
@@ -22,6 +23,8 @@ import com.jvengine.renderer.vulkan.MeshRendererComponentAdapter;
 import com.jvengine.renderer.vulkan.SpriteComponentAdapter;
 import com.jvengine.renderer.vulkan.VulkanRenderer;
 
+import java.io.IOException;
+import java.net.URLClassLoader;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.function.Consumer;
@@ -67,9 +70,11 @@ public final class PreviewRunner implements Runnable {
         VulkanRenderer renderer = null;
         AudioManager audioManager = null;
         PluginManager pluginManager = null;
+        ClassLoader scriptClassLoader = null;
         try {
             ScriptCompiler.CompileResult compileResult =
                     ScriptCompiler.compile(scriptsDir, classesDir);
+            scriptClassLoader = compileResult.classLoader();
 
             if (!compileResult.success()) {
                 if (onScriptErrors != null) {
@@ -84,7 +89,16 @@ public final class PreviewRunner implements Runnable {
             window.init();
 
             renderer = new VulkanRenderer(window, config);
-            renderer.init();
+            try {
+                renderer.init();
+            } catch (Exception e) {
+                System.err.println("Preview failed: Vulkan is not available (" + e.getMessage() + ")");
+                if (onScriptErrors != null) {
+                    javafx.application.Platform.runLater(() ->
+                            onScriptErrors.accept(List.of("Vulkan initialization failed: " + e.getMessage())));
+                }
+                return;
+            }
             renderer.registerBuiltins();
 
             audioManager = new AudioManager();
@@ -95,9 +109,13 @@ public final class PreviewRunner implements Runnable {
 
             SceneSerializer serializer = new SceneSerializer();
             serializer.registerAdapter(new TransformComponentAdapter());
-            serializer.registerAdapter(new MeshRendererComponentAdapter(renderer));
+            MeshRendererComponentAdapter meshAdapter = new MeshRendererComponentAdapter(renderer);
+            meshAdapter.setProjectDir(scriptsDir.getParent());
+            serializer.registerAdapter(meshAdapter);
             serializer.registerAdapter(new ScriptComponentAdapter());
-            serializer.registerAdapter(new SpriteComponentAdapter(renderer));
+            SpriteComponentAdapter spriteAdapter = new SpriteComponentAdapter(renderer);
+            spriteAdapter.setProjectDir(scriptsDir.getParent());
+            serializer.registerAdapter(spriteAdapter);
             serializer.registerAdapter(new RigidBody2DComponentAdapter());
             serializer.registerAdapter(new BoxCollider2DComponentAdapter());
             serializer.registerAdapter(new SpriteAnimationComponentAdapter());
@@ -108,6 +126,8 @@ public final class PreviewRunner implements Runnable {
             serializer.registerAdapter(new UIImageComponentAdapter());
             serializer.registerAdapter(new UITextComponentAdapter());
             serializer.registerAdapter(new UIButtonComponentAdapter());
+            serializer.registerAdapter(new CameraComponentAdapter());
+            serializer.registerAdapter(new SceneTransitionComponentAdapter());
 
             Scene scene = serializer.load(sceneFile);
             scene.addSystem(new TransformSystem());
@@ -137,13 +157,7 @@ public final class PreviewRunner implements Runnable {
             pluginManager.enableAll();
 
             Camera camera = new Camera();
-            boolean has2D = scene.componentStore(
-                    com.jvengine.renderer.vulkan.SpriteComponent.class).size() > 0;
-            if (has2D) {
-                camera.setMode(Camera.Mode.ORTHOGRAPHIC);
-                camera.setOrthoSize(5f);
-                camera.position().set(0, 0, 10);
-            }
+            applyCameraFromScene(camera, scene);
             double lastTime = window.getTime();
 
             if (compileResult.compiledCount() > 0 && onScriptErrors != null) {
@@ -161,7 +175,11 @@ public final class PreviewRunner implements Runnable {
                 float dt = Math.min((float) (now - lastTime), 0.05f);
                 lastTime = now;
 
-                updateCamera(window, camera, dt);
+                if (camera.mode() == Camera.Mode.ORTHOGRAPHIC) {
+                    update2DCamera(window, camera, dt);
+                } else {
+                    updateCamera(window, camera, dt);
+                }
                 profiler.begin("Update");
                 scene.update(dt);
                 profiler.end("Update");
@@ -173,6 +191,9 @@ public final class PreviewRunner implements Runnable {
             e.printStackTrace();
         } finally {
             if (pluginManager != null) pluginManager.disableAll();
+            if (scriptClassLoader instanceof URLClassLoader ucl) {
+                try { ucl.close(); } catch (IOException ignored) {}
+            }
             if (audioManager != null) audioManager.dispose();
             if (renderer != null) renderer.dispose();
             if (window != null) window.dispose();
@@ -180,6 +201,21 @@ public final class PreviewRunner implements Runnable {
             if (onStopped != null) {
                 javafx.application.Platform.runLater(onStopped);
             }
+        }
+    }
+
+    private void applyCameraFromScene(Camera camera, Scene scene) {
+        var cameraStore = scene.componentStore(
+                com.jvengine.core.ecs.CameraComponent.class);
+        if (cameraStore.size() == 0) return;
+
+        int entity = cameraStore.entities().iterator().next();
+        com.jvengine.core.ecs.CameraComponent cc = cameraStore.get(entity);
+        cc.applyTo(camera);
+
+        TransformComponent tc = scene.getComponent(entity, TransformComponent.class);
+        if (tc != null) {
+            camera.position().set(tc.position());
         }
     }
 
@@ -198,5 +234,13 @@ public final class PreviewRunner implements Runnable {
         if (window.isKeyPressed(GLFW_KEY_RIGHT)) camera.rotate(lookAmount, 0);
         if (window.isKeyPressed(GLFW_KEY_UP))    camera.rotate(0, lookAmount);
         if (window.isKeyPressed(GLFW_KEY_DOWN))  camera.rotate(0, -lookAmount);
+    }
+
+    private void update2DCamera(Window window, Camera camera, float dt) {
+        float panSpeed = 5f * dt;
+        if (window.isKeyPressed(GLFW_KEY_LEFT))  camera.position().x -= panSpeed;
+        if (window.isKeyPressed(GLFW_KEY_RIGHT)) camera.position().x += panSpeed;
+        if (window.isKeyPressed(GLFW_KEY_UP))    camera.position().y += panSpeed;
+        if (window.isKeyPressed(GLFW_KEY_DOWN))  camera.position().y -= panSpeed;
     }
 }
