@@ -1,0 +1,19 @@
+[versions]
+lwjgl = "3.3.4"
+joml = "1.10.8"
+slf4j = "2.0.16"
+gson = "2.11.0"
+javafx = "24"
+
+[libraries]
+lwjgl-bom = { module = "org.lwjgl:lwjgl-bom", version.ref = "lwjgl" }
+lwjgl = { module = "org.lwjgl:lwjgl" }
+lwjgl-glfw = { module = "org.lwjgl:lwjgl-glfw" }
+lwjgl-vulkan = { module = "org.lwjgl:lwjgl-vulkan" }
+lwjgl-stb = { module = "org.lwjgl:lwjgl-stb" }
+lwjgl-shaderc = { module = "org.lwjgl:lwjgl-shaderc" }
+lwjgl-openal = { module = "org.lwjgl:lwjgl-openal" }
+joml = { module = "org.joml:joml", version.ref = "joml" }
+slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
+slf4j-simple = { module = "org.slf4j:slf4j-simple", version.ref = "slf4j" }
+gson = { module = "com.google.code.gson:gson", version.ref = "gson" }

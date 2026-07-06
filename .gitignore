@@ -1,0 +1,28 @@
+# Gradle
+build/
+.gradle/
+
+# IDE
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.project
+.classpath
+.settings/
+out/
+bin/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Runtime
+hs_err_pid*
+replay_pid*
+
+# Generated project data
+engine-launcher/demo-project/
+crash-reports/

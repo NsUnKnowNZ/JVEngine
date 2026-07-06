@@ -1,0 +1,107 @@
+{
+  "entities": [
+    {
+      "name": "Player",
+      "parentIndex": -1,
+      "components": {
+        "Transform": {
+          "position": [0.0, 4.0, 0.0],
+          "rotation": [0.0, 0.0, 0.0, 1.0],
+          "scale": [1.0, 1.0, 1.0]
+        },
+        "Sprite": {
+          "material": "builtin:checker",
+          "r": 1.0, "g": 1.0, "b": 1.0, "a": 1.0,
+          "uvX": 0.0, "uvY": 0.0, "uvW": 1.0, "uvH": 1.0,
+          "flipX": false, "flipY": false, "layer": 0
+        },
+        "RigidBody2D": {
+          "velocityX": 0.0, "velocityY": 0.0,
+          "gravityScale": 1.0, "kinematic": false
+        },
+        "BoxCollider2D": {
+          "halfWidth": 0.5, "halfHeight": 0.5,
+          "offsetX": 0.0, "offsetY": 0.0, "trigger": false
+        },
+        "Script": {
+          "className": "PlatformerController"
+        }
+      }
+    },
+    {
+      "name": "Ground",
+      "parentIndex": -1,
+      "components": {
+        "Transform": {
+          "position": [0.0, -1.0, 0.0],
+          "rotation": [0.0, 0.0, 0.0, 1.0],
+          "scale": [12.0, 1.0, 1.0]
+        },
+        "Sprite": {
+          "material": "builtin:white",
+          "r": 0.3, "g": 0.8, "b": 0.3, "a": 1.0,
+          "uvX": 0.0, "uvY": 0.0, "uvW": 1.0, "uvH": 1.0,
+          "flipX": false, "flipY": false, "layer": -1
+        },
+        "RigidBody2D": {
+          "velocityX": 0.0, "velocityY": 0.0,
+          "gravityScale": 1.0, "kinematic": true
+        },
+        "BoxCollider2D": {
+          "halfWidth": 6.0, "halfHeight": 0.5,
+          "offsetX": 0.0, "offsetY": 0.0, "trigger": false
+        }
+      }
+    },
+    {
+      "name": "Platform1",
+      "parentIndex": -1,
+      "components": {
+        "Transform": {
+          "position": [-3.0, 1.5, 0.0],
+          "rotation": [0.0, 0.0, 0.0, 1.0],
+          "scale": [3.0, 0.5, 1.0]
+        },
+        "Sprite": {
+          "material": "builtin:white",
+          "r": 0.5, "g": 0.5, "b": 0.9, "a": 1.0,
+          "uvX": 0.0, "uvY": 0.0, "uvW": 1.0, "uvH": 1.0,
+          "flipX": false, "flipY": false, "layer": -1
+        },
+        "RigidBody2D": {
+          "velocityX": 0.0, "velocityY": 0.0,
+          "gravityScale": 1.0, "kinematic": true
+        },
+        "BoxCollider2D": {
+          "halfWidth": 1.5, "halfHeight": 0.25,
+          "offsetX": 0.0, "offsetY": 0.0, "trigger": false
+        }
+      }
+    },
+    {
+      "name": "Platform2",
+      "parentIndex": -1,
+      "components": {
+        "Transform": {
+          "position": [3.0, 3.5, 0.0],
+          "rotation": [0.0, 0.0, 0.0, 1.0],
+          "scale": [3.0, 0.5, 1.0]
+        },
+        "Sprite": {
+          "material": "builtin:white",
+          "r": 0.9, "g": 0.5, "b": 0.5, "a": 1.0,
+          "uvX": 0.0, "uvY": 0.0, "uvW": 1.0, "uvH": 1.0,
+          "flipX": false, "flipY": false, "layer": -1
+        },
+        "RigidBody2D": {
+          "velocityX": 0.0, "velocityY": 0.0,
+          "gravityScale": 1.0, "kinematic": true
+        },
+        "BoxCollider2D": {
+          "halfWidth": 1.5, "halfHeight": 0.25,
+          "offsetX": 0.0, "offsetY": 0.0, "trigger": false
+        }
+      }
+    }
+  ]
+}

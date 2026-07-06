@@ -1,0 +1,9 @@
+{
+    "id": "com.jvengine.example.health",
+    "name": "Health System",
+    "version": "1.0.0",
+    "author": "JVEngine",
+    "description": "Adds health, max health, and regeneration to entities.",
+    "mainClass": "com.jvengine.example.plugin.HealthPlugin",
+    "type": "runtime"
+}

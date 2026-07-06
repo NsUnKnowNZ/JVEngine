@@ -1,0 +1,82 @@
+{
+  "entities": [
+    {
+      "name": "Floor",
+      "parentIndex": -1,
+      "components": {
+        "Transform": {
+          "position": [0.0, -0.5, 0.0],
+          "rotation": [0.0, 0.0, 0.0, 1.0],
+          "scale": [10.0, 0.1, 10.0]
+        },
+        "MeshRenderer": {
+          "mesh": "builtin:cube",
+          "material": "builtin:checker"
+        }
+      }
+    },
+    {
+      "name": "Pillar-1",
+      "parentIndex": -1,
+      "components": {
+        "Transform": {
+          "position": [-3.0, 1.0, -3.0],
+          "rotation": [0.0, 0.0, 0.0, 1.0],
+          "scale": [0.5, 2.0, 0.5]
+        },
+        "MeshRenderer": {
+          "mesh": "builtin:cube",
+          "material": "builtin:white"
+        }
+      }
+    },
+    {
+      "name": "Pillar-2",
+      "parentIndex": -1,
+      "components": {
+        "Transform": {
+          "position": [3.0, 1.0, -3.0],
+          "rotation": [0.0, 0.0, 0.0, 1.0],
+          "scale": [0.5, 2.0, 0.5]
+        },
+        "MeshRenderer": {
+          "mesh": "builtin:cube",
+          "material": "builtin:white"
+        }
+      }
+    },
+    {
+      "name": "Pillar-3",
+      "parentIndex": -1,
+      "components": {
+        "Transform": {
+          "position": [0.0, 1.0, 3.0],
+          "rotation": [0.0, 0.0, 0.0, 1.0],
+          "scale": [0.5, 2.0, 0.5]
+        },
+        "MeshRenderer": {
+          "mesh": "builtin:cube",
+          "material": "builtin:checker"
+        }
+      }
+    },
+    {
+      "name": "Marker",
+      "parentIndex": -1,
+      "components": {
+        "Transform": {
+          "position": [0.0, 0.5, 0.0],
+          "rotation": [0.0, 0.0, 0.0, 1.0],
+          "scale": [0.3, 0.3, 0.3]
+        },
+        "MeshRenderer": {
+          "mesh": "builtin:cube",
+          "material": "builtin:white"
+        },
+        "Script": {
+          "className": "PlayerController"
+        }
+      }
+    }
+  ]
+}
